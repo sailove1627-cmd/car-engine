@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>자동차 엔진 4행정 사이클 체험하기</title>
+  <style>
+    :root {
+      --ink: #17324d;
+      --muted: #5f7084;
+      --line: #d8e8f3;
+      --panel: #ffffff;
+      --blue: #2c7be5;
+      --teal: #00a6a6;
+      --green: #2f9e44;
+      --orange: #f59f00;
+      --red: #e03131;
+      --gray: #7c8792;
+      --piston-y: 276px;
+      --intake-open: 1;
+      --exhaust-open: 0;
+      --shadow: 0 16px 32px rgba(23, 50, 77, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background: linear-gradient(180deg, #eaf7ff 0%, #f9fdff 52%, #f1fff6 100%);
+      font-family: "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
+      letter-spacing: 0;
+    }
+
+    .app {
+      width: min(1220px, calc(100% - 28px));
+      margin: 0 auto;
+      padding: 22px 0 30px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.15;
+    }
+
+    .badge {
+      flex: 0 0 auto;
+      padding: 11px 16px;
+      border: 2px solid #ffe08a;
+      border-radius: 999px;
+      background: #fff7db;
+      color: #6b4b00;
+      font-weight: 900;
+    }
+
+    .toolbar,
+    .control-card,
+    .stage,
+    .info,
+    .compare {
+      border: 2px solid var(--line);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: var(--shadow);
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      align-items: center;
+      padding: 14px;
+      margin-bottom: 18px;
+    }
+
+    .selector,
+    .actions,
+    .valve-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    button {
+      min-height: 56px;
+      border: 2px solid var(--line);
+      border-radius: 8px;
+      padding: 0 20px;
+      color: var(--ink);
+      background: var(--panel);
+      box-shadow: 0 8px 18px rgba(23, 50, 77, 0.09);
+      font: inherit;
+      font-size: 18px;
+      font-weight: 900;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      border-color: #91c6ef;
+    }
+
+    .engine-button.active,
+    .choice-button.active {
+      color: #ffffff;
+      background: var(--blue);
+      border-color: var(--blue);
+    }
+
+    .next-button {
+      min-width: 160px;
+      color: #ffffff;
+      background: var(--green);
+      border-color: var(--green);
+    }
+
+    .prev-button,
+    .reset-button {
+      background: #eef7ff;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.06fr) minmax(360px, 0.94fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .stage {
+      padding: 18px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 9px;
+    }
+
+    .step {
+      min-height: 52px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: #edf3f8;
+      color: var(--muted);
+      font-weight: 900;
+      text-align: center;
+      border: 2px solid transparent;
+    }
+
+    .step.active {
+      color: #ffffff;
+      background: var(--teal);
+      border-color: #008b8b;
+    }
+
+    .cylinder-bank {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      padding: 12px;
+      border: 2px solid #d8e8f3;
+      border-radius: 12px;
+      background: #f8fcff;
+    }
+
+    .mini-cylinder {
+      display: grid;
+      gap: 7px;
+      min-width: 0;
+      padding: 10px;
+      border: 2px solid #d6e7f3;
+      border-radius: 10px;
+      background: #ffffff;
+      text-align: center;
+      transition: border-color 160ms ease, background 160ms ease;
+    }
+
+    .mini-cylinder.active {
+      border-color: var(--teal);
+      background: #edfbfb;
+    }
+
+    .mini-cylinder strong {
+      font-size: 15px;
+      color: #24465f;
+    }
+
+    .mini-chamber {
+      position: relative;
+      height: 128px;
+      border: 4px solid #8eb1ca;
+      border-top-width: 8px;
+      border-radius: 10px 10px 7px 7px;
+      background: linear-gradient(180deg, #fafdff 0%, #eef7ff 100%);
+      overflow: hidden;
+    }
+
+    .mini-valve {
+      position: absolute;
+      top: 8px;
+      width: 18px;
+      height: 32px;
+      border-radius: 999px;
+      transform: translateY(0);
+      transition: transform 220ms ease, opacity 220ms ease;
+      opacity: 0.95;
+    }
+
+    .mini-valve.open {
+      transform: translateY(18px);
+    }
+
+    .mini-valve.intake {
+      left: 19%;
+      background: #1c7ed6;
+    }
+
+    .mini-valve.exhaust {
+      right: 19%;
+      background: #ff6b6b;
+    }
+
+    .mini-piston {
+      position: absolute;
+      left: 17%;
+      right: 17%;
+      top: 16px;
+      height: 28px;
+      border: 3px solid #40586b;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #eef3f7, #9fb2c4);
+      transform: translateY(var(--mini-piston-y, 58px));
+      transition: transform 420ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .mini-rod {
+      position: absolute;
+      left: calc(50% - 4px);
+      bottom: 0;
+      width: 8px;
+      height: 44px;
+      border-radius: 999px;
+      background: #6c757d;
+      opacity: 0.72;
+    }
+
+    .mini-crank {
+      width: 28px;
+      height: 28px;
+      margin: 0 auto;
+      border: 4px solid #5c7284;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, #2c7be5 0 22%, #dee7ef 22% 100%);
+      animation: crankSpin 1.6s linear infinite;
+    }
+
+    .mini-phase {
+      min-height: 24px;
+      color: #0b6670;
+      font-size: 14px;
+      font-weight: 900;
+    }
+
+    .engine-wrap {
+      min-height: 515px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      border: 2px solid #e4eff8;
+      border-radius: 12px;
+      background:
+        linear-gradient(90deg, rgba(44, 123, 229, 0.08), transparent 30%, transparent 70%, rgba(245, 159, 0, 0.1)),
+        #fbfdff;
+    }
+
+    svg {
+      width: min(100%, 570px);
+      height: auto;
+      display: block;
+    }
+
+    .moving-piston {
+      transform: translateY(var(--piston-y));
+      transition: transform 580ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .rod {
+      transition: y1 580ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .crank-wheel {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: crankSpin 1.6s linear infinite;
+    }
+
+    .valve-intake {
+      transform: translateY(calc(var(--intake-open) * 18px));
+      transition: transform 300ms ease;
+    }
+
+    .valve-exhaust {
+      transform: translateY(calc(var(--exhaust-open) * 18px));
+      transition: transform 300ms ease;
+    }
+
+    .air-flow,
+    .fuel-flow,
+    .exhaust-flow,
+    .spark,
+    .fuel-spray,
+    .compression-lines,
+    .fire-fill {
+      opacity: 0;
+      transition: opacity 220ms ease;
+    }
+
+    .show-air .air-flow,
+    .show-fuel-flow .fuel-flow,
+    .show-exhaust .exhaust-flow,
+    .show-compression .compression-lines,
+    .show-fire .spark,
+    .show-fire .fire-fill,
+    .show-fuel .fuel-spray {
+      opacity: 1;
+    }
+
+    .air-flow path,
+    .fuel-flow path,
+    .fuel-spray line,
+    .exhaust-flow path {
+      stroke-dasharray: 12 10;
+      animation: flow 850ms linear infinite;
+    }
+
+    .exhaust-flow path {
+      animation-direction: reverse;
+    }
+
+    .spark path,
+    .spark circle {
+      animation: blink 560ms ease-in-out infinite;
+    }
+
+    .fire-fill {
+      animation: pulse 680ms ease-in-out infinite alternate;
+    }
+
+    @keyframes flow {
+      to { stroke-dashoffset: -44; }
+    }
+
+    @keyframes blink {
+      50% { opacity: 0.35; transform: scale(0.94); }
+    }
+
+    @keyframes pulse {
+      to { opacity: 0.68; }
+    }
+
+    @keyframes crankSpin {
+      to { transform: rotate(360deg); }
+    }
+
+    .label {
+      font-size: 15px;
+      font-weight: 900;
+      fill: #183650;
+    }
+
+    .mini-label {
+      font-size: 13px;
+      font-weight: 900;
+      fill: #476276;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 900;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+
+    .swatch.air { background: #40c4ff; }
+    .swatch.fuel { background: var(--orange); }
+    .swatch.fire { background: #ff6b35; }
+    .swatch.exhaust { background: #ff6b6b; }
+
+    .side {
+      display: grid;
+      gap: 14px;
+    }
+
+    .control-card,
+    .info,
+    .compare {
+      padding: 18px;
+    }
+
+    .control-card h2,
+    .info h2,
+    .compare h2 {
+      margin: 0 0 12px;
+      font-size: 24px;
+      color: #0b6670;
+    }
+
+    .control-card p {
+      margin: 0 0 12px;
+      color: #35546d;
+      line-height: 1.5;
+      font-weight: 700;
+    }
+
+    .valve-box {
+      display: grid;
+      gap: 10px;
+      padding: 12px 0;
+      border-top: 1px solid #e2edf6;
+    }
+
+    .valve-box strong {
+      font-size: 18px;
+    }
+
+    .feedback {
+      min-height: 54px;
+      margin-top: 12px;
+      padding: 13px 15px;
+      border-radius: 10px;
+      background: #f4f8fb;
+      border-left: 8px solid #aac4d8;
+      color: #31506a;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.45;
+    }
+
+    .feedback.correct {
+      background: #ebfbee;
+      border-left-color: var(--green);
+      color: #1f6b34;
+    }
+
+    .feedback.wrong {
+      background: #fff0f0;
+      border-left-color: var(--red);
+      color: #9b2323;
+    }
+
+    .info h2 {
+      font-size: clamp(26px, 3vw, 34px);
+    }
+
+    .summary {
+      margin: 0 0 12px;
+      padding: 14px 16px;
+      border-left: 8px solid var(--teal);
+      border-radius: 10px;
+      background: #edfaff;
+      color: #24465f;
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.55;
+    }
+
+    .facts {
+      display: grid;
+      gap: 0;
+    }
+
+    .fact {
+      display: grid;
+      grid-template-columns: 122px 1fr;
+      gap: 12px;
+      padding: 13px 0;
+      border-bottom: 1px solid #e2edf6;
+      align-items: start;
+    }
+
+    .fact:last-child {
+      border-bottom: 0;
+    }
+
+    .fact strong {
+      color: #315a7a;
+      font-size: 17px;
+    }
+
+    .fact span {
+      color: #263e52;
+      font-size: 17px;
+      line-height: 1.55;
+    }
+
+    .compare {
+      margin-top: 20px;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      min-width: 760px;
+      border-collapse: collapse;
+      font-size: 16px;
+      line-height: 1.45;
+    }
+
+    th,
+    td {
+      padding: 13px 14px;
+      border-bottom: 1px solid #e2edf6;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #eef7ff;
+      color: #24465f;
+      font-weight: 900;
+    }
+
+    td:first-child {
+      font-weight: 900;
+      color: #0b6670;
+    }
+
+    @media (max-width: 980px) {
+      header,
+      .toolbar,
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      header {
+        display: grid;
+      }
+
+      .selector,
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .next-button {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .app {
+        width: min(100% - 18px, 1220px);
+        padding-top: 14px;
+      }
+
+      .selector,
+      .actions,
+      .steps,
+      .cylinder-bank,
+      .valve-controls {
+        grid-template-columns: 1fr;
+        display: grid;
+      }
+
+      .next-button {
+        grid-column: auto;
+      }
+
+      button {
+        width: 100%;
+        min-height: 60px;
+      }
+
+      .engine-wrap {
+        min-height: 390px;
+      }
+
+      .fact {
+        grid-template-columns: 1fr;
+        gap: 5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>자동차 엔진 4행정 사이클 체험하기</h1>
+      <div class="badge">현재: <span id="badgeStep">흡입 행정</span></div>
+    </header>
+
+    <section class="toolbar" aria-label="기관 선택과 행정 조작">
+      <div class="selector" role="group" aria-label="기관 선택">
+        <button class="engine-button active" type="button" data-engine="gasoline" aria-pressed="true">가솔린기관</button>
+        <button class="engine-button" type="button" data-engine="diesel" aria-pressed="false">디젤기관</button>
+      </div>
+      <div class="actions">
+        <button class="prev-button" type="button" id="prevBtn">이전 행정</button>
+        <button class="next-button" type="button" id="nextBtn">다음 행정</button>
+        <button class="reset-button" type="button" id="resetBtn">처음부터 다시 보기</button>
+      </div>
+    </section>
+
+    <main>
+      <section class="stage" aria-label="엔진 시뮬레이션">
+        <div class="steps" id="stepPills" aria-label="4행정 순서">
+          <div class="step active">1. 흡입</div>
+          <div class="step">2. 압축</div>
+          <div class="step">3. 폭발</div>
+          <div class="step">4. 배기</div>
+        </div>
+
+        <div class="cylinder-bank" id="cylinderBank" aria-label="4기통 실린더 보기">
+          <div class="mini-cylinder active" data-cylinder="1">
+            <strong>1번 실린더</strong>
+            <div class="mini-chamber">
+              <span class="mini-valve intake"></span>
+              <span class="mini-valve exhaust"></span>
+              <span class="mini-piston"></span>
+              <span class="mini-rod"></span>
+            </div>
+            <span class="mini-crank"></span>
+            <span class="mini-phase">흡입</span>
+          </div>
+          <div class="mini-cylinder" data-cylinder="2">
+            <strong>2번 실린더</strong>
+            <div class="mini-chamber">
+              <span class="mini-valve intake"></span>
+              <span class="mini-valve exhaust"></span>
+              <span class="mini-piston"></span>
+              <span class="mini-rod"></span>
+            </div>
+            <span class="mini-crank"></span>
+            <span class="mini-phase">폭발</span>
+          </div>
+          <div class="mini-cylinder" data-cylinder="3">
+            <strong>3번 실린더</strong>
+            <div class="mini-chamber">
+              <span class="mini-valve intake"></span>
+              <span class="mini-valve exhaust"></span>
+              <span class="mini-piston"></span>
+              <span class="mini-rod"></span>
+            </div>
+            <span class="mini-crank"></span>
+            <span class="mini-phase">배기</span>
+          </div>
+          <div class="mini-cylinder" data-cylinder="4">
+            <strong>4번 실린더</strong>
+            <div class="mini-chamber">
+              <span class="mini-valve intake"></span>
+              <span class="mini-valve exhaust"></span>
+              <span class="mini-piston"></span>
+              <span class="mini-rod"></span>
+            </div>
+            <span class="mini-crank"></span>
+            <span class="mini-phase">압축</span>
+          </div>
+        </div>
+
+        <div class="engine-wrap" id="engineScene">
+          <svg viewBox="0 0 560 520" role="img" aria-labelledby="svgTitle svgDesc">
+            <title id="svgTitle">자동차 엔진 4행정 사이클 모형</title>
+            <desc id="svgDesc">학생이 선택한 밸브 상태에 따라 흡기밸브와 배기밸브가 열리고 닫힙니다.</desc>
+
+            <defs>
+              <linearGradient id="metal" x1="0" x2="1">
+                <stop offset="0" stop-color="#b7c7d6" />
+                <stop offset="0.5" stop-color="#f3f7fa" />
+                <stop offset="1" stop-color="#9fb2c4" />
+              </linearGradient>
+              <linearGradient id="piston" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="#eef3f7" />
+                <stop offset="1" stop-color="#899dad" />
+              </linearGradient>
+              <radialGradient id="fire" cx="50%" cy="55%" r="60%">
+                <stop offset="0" stop-color="#fff3bf" />
+                <stop offset="0.45" stop-color="#ff922b" />
+                <stop offset="1" stop-color="#e03131" />
+              </radialGradient>
+            </defs>
+
+            <rect x="18" y="24" width="168" height="52" rx="10" fill="#e7f7ff" stroke="#91d5ff" stroke-width="3" />
+            <text x="102" y="56" text-anchor="middle" class="label">흡입 통로</text>
+            <rect x="374" y="24" width="168" height="52" rx="10" fill="#f3f4f5" stroke="#adb5bd" stroke-width="3" />
+            <text x="458" y="56" text-anchor="middle" class="label">배기 통로</text>
+
+            <path d="M155 76 C170 98 188 112 214 126" fill="none" stroke="#6ec6ff" stroke-width="18" stroke-linecap="round" opacity="0.3" />
+            <path d="M405 126 C432 112 449 98 462 76" fill="none" stroke="#9aa5ad" stroke-width="18" stroke-linecap="round" opacity="0.3" />
+
+            <g class="air-flow">
+              <path d="M60 104 C120 102 157 114 205 153" fill="none" stroke="#00a2ff" stroke-width="8" stroke-linecap="round" />
+              <path d="M86 132 C134 129 163 139 205 174" fill="none" stroke="#00a2ff" stroke-width="7" stroke-linecap="round" />
+              <text x="62" y="170" class="mini-label" id="airLabel">공기 + 연료 혼합기</text>
+            </g>
+
+            <g class="fuel-flow">
+              <path d="M74 146 C120 146 151 157 198 190" fill="none" stroke="#f59f00" stroke-width="7" stroke-linecap="round" />
+            </g>
+
+            <g class="exhaust-flow">
+              <path d="M352 158 C395 123 430 109 497 107" fill="none" stroke="#6c757d" stroke-width="8" stroke-linecap="round" />
+              <path d="M354 181 C402 142 432 132 492 134" fill="none" stroke="#6c757d" stroke-width="7" stroke-linecap="round" />
+              <text x="412" y="176" class="mini-label">배기가스</text>
+            </g>
+
+            <path d="M205 108 L355 108 L388 480 L172 480 Z" fill="url(#metal)" stroke="#45677f" stroke-width="5" />
+            <path d="M224 136 L336 136 L359 456 L201 456 Z" fill="#fafdff" stroke="#8eb1ca" stroke-width="4" />
+            <text x="280" y="504" text-anchor="middle" class="label">실린더</text>
+
+            <g class="compression-lines">
+              <path d="M232 181 C249 170 268 170 286 181" fill="none" stroke="#7c66ff" stroke-width="4" stroke-linecap="round" />
+              <path d="M270 204 C287 193 306 193 324 204" fill="none" stroke="#7c66ff" stroke-width="4" stroke-linecap="round" />
+              <path d="M239 226 C258 216 281 216 302 226" fill="none" stroke="#7c66ff" stroke-width="4" stroke-linecap="round" />
+              <text x="280" y="260" text-anchor="middle" class="mini-label">꾹 눌려 뜨거워짐</text>
+            </g>
+
+            <ellipse class="fire-fill" cx="280" cy="215" rx="64" ry="78" fill="url(#fire)" />
+
+            <g class="spark" transform="translate(280, 118)">
+              <circle cx="0" cy="70" r="26" fill="#fff3bf" opacity="0.8" />
+              <path d="M-18 70 L-3 64 L-8 82 L14 60 L4 78 L20 72" fill="none" stroke="#ffd43b" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" />
+              <path d="M-23 52 L-38 37 M24 51 L39 36 M-33 84 L-50 93 M33 83 L50 92" stroke="#ff922b" stroke-width="5" stroke-linecap="round" />
+            </g>
+
+            <g class="fuel-spray">
+              <line x1="280" y1="130" x2="250" y2="201" stroke="#f59f00" stroke-width="6" stroke-linecap="round" />
+              <line x1="280" y1="130" x2="280" y2="215" stroke="#f59f00" stroke-width="6" stroke-linecap="round" />
+              <line x1="280" y1="130" x2="311" y2="201" stroke="#f59f00" stroke-width="6" stroke-linecap="round" />
+              <circle cx="250" cy="201" r="6" fill="#ffb300" />
+              <circle cx="280" cy="215" r="6" fill="#ffb300" />
+              <circle cx="311" cy="201" r="6" fill="#ffb300" />
+            </g>
+
+            <g id="gasolinePart">
+              <rect x="266" y="82" width="28" height="70" rx="8" fill="#f8f9fa" stroke="#495057" stroke-width="4" />
+              <rect x="272" y="70" width="16" height="22" rx="4" fill="#adb5bd" />
+              <line x1="272" y1="154" x2="288" y2="154" stroke="#495057" stroke-width="5" stroke-linecap="round" />
+              <text x="280" y="66" text-anchor="middle" class="mini-label">점화플러그</text>
+            </g>
+
+            <g id="dieselPart" style="display:none">
+              <rect x="260" y="80" width="40" height="62" rx="8" fill="#fff4d6" stroke="#9c6500" stroke-width="4" />
+              <path d="M268 142 L292 142 L284 160 L276 160 Z" fill="#f59f00" stroke="#9c6500" stroke-width="3" />
+              <text x="280" y="66" text-anchor="middle" class="mini-label">연료분사장치</text>
+            </g>
+
+            <g class="valve-intake">
+              <line x1="224" y1="80" x2="244" y2="153" stroke="#1c7ed6" stroke-width="12" stroke-linecap="round" />
+              <ellipse cx="249" cy="169" rx="28" ry="10" transform="rotate(16 249 169)" fill="#1c7ed6" stroke="#155d9e" stroke-width="3" />
+              <text x="205" y="100" text-anchor="middle" class="mini-label">흡기밸브</text>
+            </g>
+
+            <g class="valve-exhaust">
+              <line x1="336" y1="80" x2="316" y2="153" stroke="#ff6b6b" stroke-width="12" stroke-linecap="round" />
+              <ellipse cx="311" cy="169" rx="28" ry="10" transform="rotate(-16 311 169)" fill="#ff8787" stroke="#c92a2a" stroke-width="3" />
+              <text x="359" y="100" text-anchor="middle" class="mini-label">배기밸브</text>
+            </g>
+
+            <g class="moving-piston">
+              <rect x="212" y="0" width="136" height="58" rx="12" fill="url(#piston)" stroke="#40586b" stroke-width="5" />
+              <line x1="228" y1="16" x2="332" y2="16" stroke="#6d8395" stroke-width="4" />
+              <line x1="226" y1="34" x2="334" y2="34" stroke="#6d8395" stroke-width="4" />
+              <text x="280" y="39" text-anchor="middle" class="label">피스톤</text>
+            </g>
+
+            <line id="rodLine" class="rod" x1="280" y1="334" x2="280" y2="480" stroke="#6c757d" stroke-width="18" stroke-linecap="round" />
+            <g class="crank-wheel">
+              <circle cx="280" cy="480" r="34" fill="#dee7ef" stroke="#5c7284" stroke-width="5" />
+              <line x1="280" y1="480" x2="302" y2="458" stroke="#2c7be5" stroke-width="8" stroke-linecap="round" />
+              <line x1="258" y1="502" x2="302" y2="458" stroke="#9fb2c4" stroke-width="4" stroke-linecap="round" />
+              <circle cx="302" cy="458" r="8" fill="#2c7be5" stroke="#12304a" stroke-width="3" />
+              <path d="M248 480 A32 32 0 0 1 280 448" fill="none" stroke="#f59f00" stroke-width="5" stroke-linecap="round" />
+              <path d="M276 445 L288 448 L278 456" fill="#f59f00" />
+            </g>
+            <circle cx="280" cy="480" r="10" fill="#5c7284" />
+
+            <g>
+              <path id="arrowPath" d="M118 188 L118 292" fill="none" stroke="#2f9e44" stroke-width="8" stroke-linecap="round" />
+              <path id="arrowHead" d="M102 276 L118 304 L134 276" fill="#2f9e44" />
+              <text id="arrowText" x="118" y="330" text-anchor="middle" class="label">아래로 이동</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="legend" aria-label="색상 안내">
+          <span><i class="swatch air"></i>공기/혼합기</span>
+          <span><i class="swatch fuel"></i>연료</span>
+          <span><i class="swatch fire"></i>불꽃/연소</span>
+          <span><i class="swatch exhaust"></i>배기가스</span>
+        </div>
+      </section>
+
+      <section class="side">
+        <div class="control-card">
+          <h2>밸브를 직접 맞춰 보세요</h2>
+          <p id="missionText">현재 행정에서 어느 밸브가 열려야 할까요? 밸브 상태를 고른 뒤 다음 행정을 눌러 보세요.</p>
+
+          <div class="valve-box">
+            <strong>흡기밸브</strong>
+            <div class="valve-controls" role="group" aria-label="흡기밸브 선택">
+              <button class="choice-button" type="button" data-valve="intake" data-open="1">열림</button>
+              <button class="choice-button" type="button" data-valve="intake" data-open="0">닫힘</button>
+            </div>
+          </div>
+
+          <div class="valve-box">
+            <strong>배기밸브</strong>
+            <div class="valve-controls" role="group" aria-label="배기밸브 선택">
+              <button class="choice-button" type="button" data-valve="exhaust" data-open="1">열림</button>
+              <button class="choice-button" type="button" data-valve="exhaust" data-open="0">닫힘</button>
+            </div>
+          </div>
+
+          <div class="feedback" id="feedback" aria-live="polite">힌트: 피스톤이 아래로 내려가며 새 기체가 들어오는 때는 흡기밸브가 열립니다.</div>
+        </div>
+
+        <aside class="info" aria-live="polite">
+          <h2 id="strokeName">흡입 행정</h2>
+          <p class="summary" id="strokeSummary"></p>
+          <div class="facts">
+            <div class="fact">
+              <strong>피스톤</strong>
+              <span id="pistonText"></span>
+            </div>
+            <div class="fact">
+              <strong>밸브 상태</strong>
+              <span id="valveText"></span>
+            </div>
+            <div class="fact">
+              <strong>실린더 안</strong>
+              <span id="insideText"></span>
+            </div>
+            <div class="fact">
+              <strong>기관 차이</strong>
+              <span id="differenceText"></span>
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <section class="compare" aria-label="가솔린기관과 디젤기관 비교표">
+      <h2>가솔린기관과 디젤기관 비교표</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>비교 항목</th>
+            <th>가솔린기관</th>
+            <th>디젤기관</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>흡입하는 물질</td>
+            <td>공기와 가솔린이 섞인 혼합기</td>
+            <td>공기만 흡입</td>
+          </tr>
+          <tr>
+            <td>압축되는 물질</td>
+            <td>혼합기</td>
+            <td>공기</td>
+          </tr>
+          <tr>
+            <td>폭발 방식</td>
+            <td>점화플러그가 불꽃을 만들어 혼합기를 태움</td>
+            <td>뜨거워진 공기 속에 연료를 뿌려 스스로 불이 붙음</td>
+          </tr>
+          <tr>
+            <td>주요 장치</td>
+            <td>점화플러그</td>
+            <td>연료분사장치</td>
+          </tr>
+          <tr>
+            <td>장점과 특징</td>
+            <td>소리가 비교적 조용하고 승용차에 많이 쓰임</td>
+            <td>힘이 좋고 큰 차나 버스, 트럭에 많이 쓰임</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const strokes = [
+      {
+        key: "intake",
+        short: "흡입",
+        name: "흡입 행정",
+        pistonY: 276,
+        rodY: 334,
+        intakeOpen: 1,
+        exhaustOpen: 0,
+        arrow: "down",
+        gasolineClasses: ["show-air", "show-fuel-flow"],
+        dieselClasses: ["show-air"],
+        correctReason: "흡입 행정에서는 새 기체가 들어와야 해서 흡기밸브만 열립니다.",
+        hint: "피스톤이 아래로 내려가며 새 기체가 들어오는 때는 흡기밸브가 열립니다.",
+        gasoline: {
+          summary: "피스톤이 아래로 내려가며 공기와 연료가 섞인 혼합기가 들어옵니다.",
+          piston: "아래로 내려갑니다.",
+          valve: "흡기밸브는 열리고, 배기밸브는 닫힙니다.",
+          inside: "공기와 가솔린이 섞인 혼합기가 실린더 안으로 들어옵니다.",
+          difference: "가솔린기관은 흡입할 때 공기와 연료가 함께 들어옵니다."
+        },
+        diesel: {
+          summary: "피스톤이 아래로 내려가며 공기만 들어옵니다.",
+          piston: "아래로 내려갑니다.",
+          valve: "흡기밸브는 열리고, 배기밸브는 닫힙니다.",
+          inside: "연료는 아직 들어오지 않고 공기만 실린더 안으로 들어옵니다.",
+          difference: "디젤기관은 흡입할 때 연료를 섞지 않고 공기만 넣습니다."
+        }
+      },
+      {
+        key: "compression",
+        short: "압축",
+        name: "압축 행정",
+        pistonY: 130,
+        rodY: 188,
+        intakeOpen: 0,
+        exhaustOpen: 0,
+        arrow: "up",
+        gasolineClasses: ["show-compression"],
+        dieselClasses: ["show-compression"],
+        correctReason: "압축 행정에서는 안의 기체가 빠져나가면 안 되므로 두 밸브가 모두 닫힙니다.",
+        hint: "압축할 때는 실린더 안의 기체를 꼭 가둬야 합니다.",
+        gasoline: {
+          summary: "피스톤이 올라가며 혼합기를 꾹 누릅니다.",
+          piston: "위로 올라갑니다.",
+          valve: "흡기밸브와 배기밸브가 모두 닫힙니다.",
+          inside: "혼합기가 좁은 공간에 갇혀 압력이 높아집니다.",
+          difference: "가솔린기관은 압축한 혼합기를 다음 단계에서 불꽃으로 태웁니다."
+        },
+        diesel: {
+          summary: "피스톤이 올라가며 공기만 강하게 눌러 아주 뜨겁게 만듭니다.",
+          piston: "위로 올라갑니다.",
+          valve: "흡기밸브와 배기밸브가 모두 닫힙니다.",
+          inside: "공기가 강하게 눌리면서 온도가 크게 올라갑니다.",
+          difference: "디젤기관은 공기만 압축하고, 압축을 더 강하게 합니다."
+        }
+      },
+      {
+        key: "power",
+        short: "폭발",
+        name: "폭발 행정",
+        pistonY: 276,
+        rodY: 334,
+        intakeOpen: 0,
+        exhaustOpen: 0,
+        arrow: "down",
+        gasolineClasses: ["show-fire"],
+        dieselClasses: ["show-fuel", "show-fire"],
+        correctReason: "폭발 행정에서는 힘을 피스톤에 전달해야 해서 두 밸브가 모두 닫힙니다.",
+        hint: "큰 힘이 밖으로 새지 않으려면 밸브가 어떻게 되어야 할까요?",
+        gasoline: {
+          summary: "점화플러그의 불꽃이 혼합기를 태워 피스톤을 아래로 밀어냅니다.",
+          piston: "폭발의 힘을 받아 아래로 세게 내려갑니다.",
+          valve: "두 밸브는 모두 닫힙니다.",
+          inside: "점화플러그가 불꽃을 만들고 혼합기가 빠르게 타면서 힘이 생깁니다.",
+          difference: "가솔린기관은 점화플러그의 불꽃으로 연소를 시작합니다."
+        },
+        diesel: {
+          summary: "뜨거운 공기 속에 연료가 분사되고 스스로 불이 붙어 피스톤을 밀어냅니다.",
+          piston: "자연착화로 생긴 힘을 받아 아래로 세게 내려갑니다.",
+          valve: "두 밸브는 모두 닫힙니다.",
+          inside: "연료분사장치가 연료를 뿌리면 뜨거운 공기 때문에 자연스럽게 불이 붙습니다.",
+          difference: "디젤기관은 점화플러그 없이 높은 온도와 연료분사로 불이 붙습니다."
+        }
+      },
+      {
+        key: "exhaust",
+        short: "배기",
+        name: "배기 행정",
+        pistonY: 130,
+        rodY: 188,
+        intakeOpen: 0,
+        exhaustOpen: 1,
+        arrow: "up",
+        gasolineClasses: ["show-exhaust"],
+        dieselClasses: ["show-exhaust"],
+        correctReason: "배기 행정에서는 배기가스가 나가야 하므로 배기밸브만 열립니다.",
+        hint: "탄 뒤 남은 기체가 밖으로 나가려면 어느 쪽 통로가 열려야 할까요?",
+        gasoline: {
+          summary: "피스톤이 올라가며 남은 배기가스를 밖으로 밀어냅니다.",
+          piston: "위로 올라갑니다.",
+          valve: "흡기밸브는 닫히고, 배기밸브는 열립니다.",
+          inside: "연소 후 남은 배기가스가 배기 통로로 빠져나갑니다.",
+          difference: "가솔린기관은 혼합기가 탄 뒤 생긴 배기가스를 내보냅니다."
+        },
+        diesel: {
+          summary: "피스톤이 올라가며 남은 배기가스를 밖으로 밀어냅니다.",
+          piston: "위로 올라갑니다.",
+          valve: "흡기밸브는 닫히고, 배기밸브는 열립니다.",
+          inside: "연료가 탄 뒤 남은 배기가스가 배기 통로로 빠져나갑니다.",
+          difference: "디젤기관도 배기가스를 내보내지만, 불이 붙는 방법은 가솔린기관과 다릅니다."
+        }
+      }
+    ];
+
+    let currentEngine = "gasoline";
+    let currentStroke = 0;
+    let selectedValves = { intake: null, exhaust: null };
+    let lastResult = "ready";
+
+    const root = document.documentElement;
+    const scene = document.getElementById("engineScene");
+    const badgeStep = document.getElementById("badgeStep");
+    const strokeName = document.getElementById("strokeName");
+    const strokeSummary = document.getElementById("strokeSummary");
+    const pistonText = document.getElementById("pistonText");
+    const valveText = document.getElementById("valveText");
+    const insideText = document.getElementById("insideText");
+    const differenceText = document.getElementById("differenceText");
+    const feedback = document.getElementById("feedback");
+    const missionText = document.getElementById("missionText");
+    const rodLine = document.getElementById("rodLine");
+    const arrowPath = document.getElementById("arrowPath");
+    const arrowHead = document.getElementById("arrowHead");
+    const arrowText = document.getElementById("arrowText");
+    const gasolinePart = document.getElementById("gasolinePart");
+    const dieselPart = document.getElementById("dieselPart");
+    const airLabel = document.getElementById("airLabel");
+    const stepPills = Array.from(document.querySelectorAll(".step"));
+    const engineButtons = Array.from(document.querySelectorAll(".engine-button"));
+    const choiceButtons = Array.from(document.querySelectorAll(".choice-button"));
+    const miniCylinders = Array.from(document.querySelectorAll(".mini-cylinder"));
+    const cylinderPhaseOffsets = [0, 2, 3, 1];
+
+    function setFeedback(text, type = "ready") {
+      feedback.textContent = text;
+      feedback.classList.toggle("correct", type === "correct");
+      feedback.classList.toggle("wrong", type === "wrong");
+      lastResult = type;
+    }
+
+    function updateArrow(direction) {
+      if (direction === "up") {
+        arrowPath.setAttribute("d", "M118 304 L118 188");
+        arrowHead.setAttribute("d", "M102 204 L118 176 L134 204");
+        arrowText.textContent = "위로 이동";
+        return;
+      }
+      arrowPath.setAttribute("d", "M118 188 L118 292");
+      arrowHead.setAttribute("d", "M102 276 L118 304 L134 276");
+      arrowText.textContent = "아래로 이동";
+    }
+
+    function clearValveChoice() {
+      selectedValves = {
+        intake: null,
+        exhaust: null
+      };
+    }
+
+    function isValveChoiceCorrect() {
+      const stroke = strokes[currentStroke];
+      return selectedValves.intake === stroke.intakeOpen && selectedValves.exhaust === stroke.exhaustOpen;
+    }
+
+    function renderCylinderBank() {
+      miniCylinders.forEach((cylinder, index) => {
+        const phaseIndex = (currentStroke + cylinderPhaseOffsets[index]) % strokes.length;
+        const phase = strokes[phaseIndex];
+        const isMainCylinder = index === 0;
+        const intakeOpen = isMainCylinder ? (selectedValves.intake ?? 0) : phase.intakeOpen;
+        const exhaustOpen = isMainCylinder ? (selectedValves.exhaust ?? 0) : phase.exhaustOpen;
+        const pistonOffset = phase.arrow === "down" ? 58 : 8;
+
+        cylinder.classList.toggle("active", isMainCylinder);
+        cylinder.style.setProperty("--mini-piston-y", `${pistonOffset}px`);
+        cylinder.querySelector(".mini-phase").textContent = phase.short;
+        cylinder.querySelector(".mini-valve.intake").classList.toggle("open", intakeOpen === 1);
+        cylinder.querySelector(".mini-valve.exhaust").classList.toggle("open", exhaustOpen === 1);
+      });
+    }
+
+    function render() {
+      const stroke = strokes[currentStroke];
+      const details = stroke[currentEngine];
+      const activeClasses = stroke[`${currentEngine}Classes`] || [];
+
+      root.style.setProperty("--piston-y", `${stroke.pistonY}px`);
+      root.style.setProperty("--intake-open", selectedValves.intake ?? 0);
+      root.style.setProperty("--exhaust-open", selectedValves.exhaust ?? 0);
+      rodLine.setAttribute("y1", stroke.rodY);
+
+      scene.classList.remove("show-air", "show-fuel-flow", "show-exhaust", "show-compression", "show-fire", "show-fuel");
+      activeClasses.forEach(className => scene.classList.add(className));
+
+      gasolinePart.style.display = currentEngine === "gasoline" ? "" : "none";
+      dieselPart.style.display = currentEngine === "diesel" ? "" : "none";
+      airLabel.textContent = currentEngine === "gasoline" ? "공기 + 연료 혼합기" : "공기만 들어옴";
+
+      badgeStep.textContent = stroke.name;
+      strokeName.textContent = stroke.name;
+      strokeSummary.textContent = details.summary;
+      pistonText.textContent = details.piston;
+      valveText.textContent = details.valve;
+      insideText.textContent = details.inside;
+      differenceText.textContent = details.difference;
+      missionText.textContent = `${stroke.name}입니다. 흡기밸브와 배기밸브를 알맞게 맞춘 뒤 다음 행정을 눌러 보세요.`;
+
+      stepPills.forEach((pill, index) => {
+        pill.classList.toggle("active", index === currentStroke);
+      });
+
+      engineButtons.forEach(button => {
+        const isActive = button.dataset.engine === currentEngine;
+        button.classList.toggle("active", isActive);
+        button.setAttribute("aria-pressed", String(isActive));
+      });
+
+      choiceButtons.forEach(button => {
+        const valve = button.dataset.valve;
+        const open = Number(button.dataset.open);
+        const isActive = selectedValves[valve] === open;
+        button.classList.toggle("active", isActive);
+        button.setAttribute("aria-pressed", String(isActive));
+      });
+
+      if (lastResult === "ready") {
+        setFeedback(`힌트: ${stroke.hint}`, "ready");
+      }
+
+      renderCylinderBank();
+      updateArrow(stroke.arrow);
+    }
+
+    function moveToStroke(index) {
+      currentStroke = (index + strokes.length) % strokes.length;
+      clearValveChoice();
+      setFeedback(`힌트: ${strokes[currentStroke].hint}`, "ready");
+      render();
+    }
+
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      const stroke = strokes[currentStroke];
+      if (!isValveChoiceCorrect()) {
+        setFeedback("다시 생각해보세요. 피스톤의 움직임과 기체가 들어가거나 나가는 길을 떠올려 보세요.", "wrong");
+        render();
+        return;
+      }
+
+      setFeedback(`정답입니다! ${stroke.correctReason}`, "correct");
+      window.setTimeout(() => {
+        moveToStroke(currentStroke + 1);
+      }, 850);
+    });
+
+    document.getElementById("prevBtn").addEventListener("click", () => {
+      moveToStroke(currentStroke - 1);
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      moveToStroke(0);
+    });
+
+    engineButtons.forEach(button => {
+      button.addEventListener("click", () => {
+        currentEngine = button.dataset.engine;
+        setFeedback(`힌트: ${strokes[currentStroke].hint}`, "ready");
+        render();
+      });
+    });
+
+    choiceButtons.forEach(button => {
+      button.addEventListener("click", () => {
+        selectedValves[button.dataset.valve] = Number(button.dataset.open);
+        setFeedback("좋아요. 이제 다음 행정을 눌러 정답인지 확인해 보세요.", "ready");
+        render();
+      });
+    });
+
+    clearValveChoice();
+    render();
+  </script>
+</body>
+</html>
